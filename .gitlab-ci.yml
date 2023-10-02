@@ -1,0 +1,69 @@
+stages:
+  - test
+  - build
+  - publish
+
+variables:
+  APP_NAME: 'engine-simulator'
+
+lint:
+  image: docker:stable-git
+  stage: test
+  script:
+    - docker build --build-arg BUILD_ENVIRONMENT=production --build-arg COMMIT_ID=${CI_COMMIT_SHA:0:8} --target BUILDER -t builded-image .
+    - docker run builded-image npm run lint
+
+test:
+  image: docker:stable-git
+  stage: test
+  script:
+    - docker build --build-arg BUILD_ENVIRONMENT=production --build-arg COMMIT_ID=${CI_COMMIT_SHA:0:8} --target BUILDER -t builded-image .
+    - docker run builded-image npm run test
+  coverage: '/^(?:Statements|Branches|Functions|Lines)\s*:\s*([^%]+)/'
+
+build:
+  image: docker:stable-git
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+      when: never
+    - if: $CI_COMMIT_BRANCH =~ /^feat\/.*/
+    - if: $CI_COMMIT_BRANCH =~ /^feature\/.*/
+    - if: $CI_COMMIT_BRANCH =~ /^merge\/.*/
+    - if: $CI_COMMIT_BRANCH =~ /^customer\/.*/
+    - if: $CI_COMMIT_BRANCH =~ /^customizing.*/
+    - if: $CI_COMMIT_BRANCH == "development"
+    - if: $CI_COMMIT_BRANCH == "master"
+    - if: $CI_COMMIT_BRANCH == "staging"
+    - if: $CI_COMMIT_BRANCH == "pre-release"
+    - if: $CI_COMMIT_BRANCH == "production"
+    - if: '$CI_COMMIT_TAG'
+      when: always
+  stage: build
+  script:
+    - docker build --build-arg BUILD_ENVIRONMENT=production --build-arg COMMIT_ID=${CI_COMMIT_SHORT_SHA} -t build .
+    - mkdir image
+    - docker save build > image/build.tar
+  artifacts:
+    paths:
+      - image
+
+publish:
+  image: docker:stable-git
+  needs: ['build']
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+      when: never
+    - if: $CI_COMMIT_BRANCH == "master"
+    - if: '$CI_COMMIT_TAG'
+      when: always
+  stage: publish
+  variables:
+    LATEST_NAME_AND_TAG: '$ACR_REGISTRY/$APP_NAME:latest'
+  script:
+    - DOCKER_TAG=$([ -n "$CI_COMMIT_TAG" ] && echo $CI_COMMIT_TAG || echo $CI_COMMIT_SHORT_SHA)
+    - docker load -i image/build.tar
+    - docker tag build $LATEST_NAME_AND_TAG
+    - docker tag build $ACR_REGISTRY/$APP_NAME:$DOCKER_TAG
+    - docker login -u "$ACR_USER" -p "$ACR_PASSWORD" $ACR_REGISTRY
+    - docker push $LATEST_NAME_AND_TAG
+    - docker push $ACR_REGISTRY/$APP_NAME:$DOCKER_TAG
