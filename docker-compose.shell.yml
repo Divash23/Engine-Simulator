@@ -1,0 +1,36 @@
+version: '3'
+
+volumes:
+  mysqldata: {}
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: _fixtures/dockershell/Dockerfile
+      args:
+        NODE_VERSION: 20
+        NPM_VERSION: 10
+    image: engine-simulator
+    hostname: engine-simulator
+    container_name: engine-simulator
+    working_dir: /app
+    volumes:
+      - ./.docker.env:/app/.env
+      - ./:/app
+      - /app/node_modules
+      - ~/.npmrc:/root/.npmrc
+      - ~/.npmrc:/home/node/.npmrc
+      - ~/.npm/:/home/node/.npm/
+      - ./response:/app/response
+    environment:
+      NODE_ENV: development
+      IPCConnection: ${IPCConnection:-tcp://*:5642}
+    env_file:
+      - .docker.env
+    networks:
+      - line_inspector
+
+networks:
+  line_inspector:
+    external: true
