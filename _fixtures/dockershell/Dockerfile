@@ -14,6 +14,4 @@ COPY ["package.json", "package-lock.json*", "./"]
 RUN npm install --production && npm i --save-dev @types/node
 COPY . .
 
-
-CMD ["npm", "start"]
-
+CMD [ "npm", "run", "dev" ]
