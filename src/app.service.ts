@@ -7,20 +7,26 @@ export class AppService implements OnModuleInit {
   private readonly logger = new Logger(AppService.name);
   private socket: Reply;
   private host: string;
-  private response: string;
+  private response: Array<object>;
+  private counter = 0;
 
   constructor(private config: ConfigService) {
     this.socket = new Reply();
     this.host = config.get('IPCConnection');
 
     try {
-      this.response = readFileSync('response.json', 'utf-8');
+      const rawResult = readFileSync('response.json', 'utf-8');
+      const jsonResponse = JSON.parse(rawResult);
+      // If jsonResponse is a dict, it should be wrapepd in an array
+      if (typeof jsonResponse === 'object' && !Array.isArray(jsonResponse)) {
+        this.response = [jsonResponse];
+      } else this.response = jsonResponse;
       this.logger.log(`Response file read successfully: ${this.response}`);
     } catch (error) {
       this.logger.log(
         `Failed to read the response file. Error: ${error.message}`,
       );
-      this.response = JSON.stringify({ error: 'File could not be read.' });
+      this.response = [{ error: 'File could not be read.' }];
     }
   }
 
@@ -30,11 +36,12 @@ export class AppService implements OnModuleInit {
     for await (const [msg] of this.socket) {
       console.log(`Received: ${msg.length}`);
 
-      await this.socket.send(this.response);
+      await this.socket.send(JSON.stringify(this.response[this.counter]));
+      this.counter = (this.counter + 1) % this.response.length;
     }
   }
 
   public getResponse(): string {
-    return this.response;
+    return JSON.stringify(this.response);
   }
 }
