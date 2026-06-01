@@ -24,4 +24,9 @@ export class InferenceController {
 
     return prediction;
   }
+
+  @Get('/get-status')
+  getStatus(): { status: string; process_id: string } {
+    return { status: 'ready', process_id: 'engine-simulator' };
+  }
 }
